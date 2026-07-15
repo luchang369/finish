@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Haplotype Plotter - 单倍型可视化工具 (复刻Python版)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', sans-serif;
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            color: #1e2a3a;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            overflow: hidden;
+            padding: 20px 24px 30px 24px;
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin: 0 0 8px 0;
+            font-weight: 600;
+            color: #1f4f3c;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        h1 small {
+            font-size: 0.75rem;
+            font-weight: normal;
+            background: #e9ecef;
+            padding: 4px 12px;
+            border-radius: 40px;
+            color: #2c6e49;
+        }
+        .sub {
+            color: #4a627a;
+            border-left: 4px solid #56a7a8;
+            padding-left: 14px;
+            margin: 12px 0 20px 0;
+            font-size: 0.9rem;
+        }
+        .controls {
+            background: #f8fafc;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 30px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: flex-end;
+            border: 1px solid #e2e8f0;
+        }
+        .file-group {
+            flex: 2;
+            min-width: 200px;
+        }
+        .region-group {
+            flex: 1.5;
+            min-width: 260px;
+        }
+        .action-group {
+            flex: 0.8;
+            min-width: 140px;
+        }
+        label {
+            font-weight: 600;
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+            color: #2c5a4b;
+        }
+        input, button {
+            width: 100%;
+            padding: 10px 14px;
+            border-radius: 14px;
+            border: 1px solid #cbd5e1;
+            font-size: 0.9rem;
+            background: white;
+            transition: 0.2s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #56a7a8;
+            box-shadow: 0 0 0 3px rgba(86,167,168,0.2);
+        }
+        button {
+            background: #2c6e49;
+            color: white;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 22px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+        button:hover {
+            background: #1f5a3a;
+            transform: translateY(-1px);
+        }
+        .info-panel {
+            background: #eef2f5;
+            border-radius: 16px;
+            padding: 10px 16px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: #1e4620;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .plot-area {
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            overflow-x: auto;
+            overflow-y: hidden;
+            text-align: center;
+            border: 1px solid #e9ecef;
+            padding: 16px 0 8px 0;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+            border-radius: 12px;
+        }
+        .status {
+            margin-top: 15px;
+            font-size: 0.85rem;
+            color: #3b5e4b;
+            text-align: center;
+        }
+        hr {
+            margin: 20px 0;
+            border: none;
+            border-top: 1px solid #e2edf2;
+        }
+        .example-btn {
+            background: #eef2ff;
+            color: #2c5a4b;
+            border: 1px solid #cbd5e1;
+            margin-top: 8px;
+            font-size: 0.75rem;
+            padding: 6px 12px;
+            width: auto;
+            display: inline-block;
+            cursor: pointer;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        footer {
+            text-align: center;
+            font-size: 0.7rem;
+            color: #8ba0b0;
+            margin-top: 28px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🧬 Haplotype Plot <small>Gene model + SNP haplotypes</small></h1>
+    <div class="sub">📌 复刻Python脚本功能：GFF基因结构 + VCF变异 → 单倍型分类 + 专业图表 (ATG锚定坐标轴)</div>
+
+    <div class="controls">
+        <div class="file-group">
+            <label>📄 GFF/GTF 文件 (*.gff, .gff3, .gz支持)</label>
+            <input type="file" id="gffInput" accept=".gff,.gff3,.gtf,.txt,.gz">
+        </div>
+        <div class="file-group">
+            <label>📊 VCF 文件 (*.vcf, .vcf.gz)</label>
+            <input type="file" id="vcfInput" accept=".vcf,.vcf.gz,.txt">
+        </div>
+        <div class="region-group">
+            <label>📍 区间 (格式: Chr:start-end, 如 Chr04:30311519-30318303)</label>
+            <input type="text" id="regionInput" placeholder="例: Chr04:30311519-30318303" value="Chr04:30311519-30318303">
+        </div>
+        <div class="action-group">
+            <button id="plotBtn">🎨 绘制单倍型图</button>
+        </div>
+    </div>
+    <div class="flex-between">
+        <div class="example-btn" id="loadExampleBtn">📂 加载示例数据 (拟南芥模拟区域)</div>
+        <div style="font-size:0.7rem;">⚡ Top haplotypes: 按样本数取前15</div>
+    </div>
+    <div class="info-panel" id="infoMsg">
+        <span>📌 等待加载数据...</span>
+    </div>
+    <div class="plot-area" id="plotContainer">
+        <canvas id="haplotypeCanvas" width="900" height="650" style="width:100%; height:auto; max-width:100%;"></canvas>
+    </div>
+    <div class="status" id="statusMsg"></div>
+    <footer>基于 Python haplotype_plot.py 核心逻辑重构 | CDS #56a7a8 | UTR #f1a167 | 连接线 + 单倍型表格</footer>
+</div>
+
+<script>
+    // ======================== 辅助函数 (与Python逻辑对齐) ========================
+    function normalizeChrName(chrom) {
+        let c = String(chrom).trim();
+        c = c.replace(/^chr/i, "");
+        if (/^\d+$/.test(c)) return String(parseInt(c, 10));
+        return c;
+    }
+
+    function parseRegion(regionStr) {
+        let cleaned = regionStr.replace(/,/g, "");
+        let m = cleaned.match(/^([^:]+):(\d+)-(\d+)$/);
+        if (!m) throw new Error(`区域格式错误: ${regionStr}，应为 Chr:start-end`);
+        let chromRaw = m[1];
+        let start = parseInt(m[2], 10);
+        let end = parseInt(m[3], 10);
+        if (start > end) [start, end] = [end, start];
+        let chromNorm = normalizeChrName(chromRaw);
+        return { chromRaw, chromNorm, start, end };
+    }
+
+    function intervalOverlap(a1, a2, b1, b2) {
+        return !(a2 < b1 || a1 > b2);
+    }
+
+    function mergeIntervals(intervals) {
+        if (!intervals.length) return [];
+        let sorted = [...intervals].sort((a,b) => a[0]-b[0]);
+        let merged = [[sorted[0][0], sorted[0][1]]];
+        for (let [s,e] of sorted.slice(1)) {
+            let last = merged[merged.length-1];
+            if (s <= last[1] + 1) last[1] = Math.max(last[1], e);
+            else merged.push([s,e]);
+        }
+        return merged.map(x => [x[0], x[1]]);
+    }
+
+    function subtractIntervals(exons, cds) {
+        if (!exons.length) return [];
+        if (!cds.length) return [...exons];
+        let mergedCds = mergeIntervals(cds);
+        let result = [];
+        for (let [es, ee] of exons) {
+            let current = [[es, ee]];
+            for (let [cs, ce] of mergedCds) {
+                let nextCurr = [];
+                for (let [xs, xe] of current) {
+                    if (ce < xs || cs > xe) nextCurr.push([xs, xe]);
+                    else {
+                        if (xs < cs) nextCurr.push([xs, cs-1]);
+                        if (xe > ce) nextCurr.push([ce+1, xe]);
+                    }
+                }
+                current = nextCurr;
+            }
+            result.push(...current);
+        }
+        return mergeIntervals(result);
+    }
+
+    function parseGffAttributes(attrStr) {
+        let dict = {};
+        if (!attrStr) return dict;
+        let items = attrStr.trim().split(";");
+        for (let item of items) {
+            if (!item) continue;
+            if (item.includes("=")) {
+                let [k,v] = item.split("=",2);
+                dict[k] = v;
+            }
+        }
+        return dict;
+    }
+
+    // 从GFF加载区间内基因 (只取第一个转录本)
+    async function loadGenesFromGff(content, chromNorm, regionStart, regionEnd) {
+        let lines = content.split(/\r?\n/);
+        let genes = new Map(); // id -> gene obj
+        let mrnaToGene = new Map();
+        for (let line of lines) {
+            if (!line.trim() || line.startsWith("#")) continue;
+            let parts = line.split("\t");
+            if (parts.length < 9) continue;
+            let [chrom, source, feature, startStr, endStr, score, strand, phase, attrs] = parts;
+            let start = parseInt(startStr,10), end = parseInt(endStr,10);
+            if (normalizeChrName(chrom) !== chromNorm) continue;
+            if (!intervalOverlap(start, end, regionStart, regionEnd)) continue;
+            let attr = parseGffAttributes(attrs);
+            if (feature === "gene") {
+                let geneId = attr.ID || attr.Name || `gene_${start}_${end}`;
+                let geneName = attr.Name || geneId;
+                genes.set(geneId, {
+                    id: geneId, name: geneName, start, end, strand,
+                    mrnas: new Map()
+                });
+            } 
+            else if (feature === "mRNA" || feature === "transcript") {
+                let mrnaId = attr.ID;
+                let parent = attr.Parent;
+                if (!mrnaId || !parent) continue;
+                if (!genes.has(parent)) {
+                    genes.set(parent, {
+                        id: parent, name: parent, start, end, strand,
+                        mrnas: new Map()
+                    });
+                }
+                let geneObj = genes.get(parent);
+                if (!geneObj.mrnas.has(mrnaId)) {
+                    geneObj.mrnas.set(mrnaId, {
+                        id: mrnaId, start, end, exons: [], cds: [], utr: [], utr5: [], utr3: []
+                    });
+                }
+                mrnaToGene.set(mrnaId, parent);
+            }
+            else if (["exon","CDS","five_prime_UTR","three_prime_UTR","UTR"].includes(feature)) {
+                let parent = attr.Parent;
+                if (!parent) continue;
+                let parentIds = parent.split(",");
+                for (let pid of parentIds) {
+                    let geneId = mrnaToGene.get(pid);
+                    if (!geneId) continue;
+                    let geneObj = genes.get(geneId);
+                    if (!geneObj || !geneObj.mrnas.has(pid)) continue;
+                    let tx = geneObj.mrnas.get(pid);
+                    if (feature === "exon") tx.exons.push([start,end]);
+                    else if (feature === "CDS") tx.cds.push([start,end]);
+                    else if (feature === "five_prime_UTR") tx.utr5.push([start,end]);
+                    else if (feature === "three_prime_UTR") tx.utr3.push([start,end]);
+                    else if (feature === "UTR") tx.utr.push([start,end]);
+                }
+            }
+        }
+        // 后处理合并区间和UTR推断
+        let geneList = [];
+        for (let gene of genes.values()) {
+            // 排序转录本
+            let sortedMrnas = Array.from(gene.mrnas.entries()).sort((a,b) => a[1].start - b[1].start);
+            let orderedMrnas = new Map();
+            for (let [id, tx] of sortedMrnas) {
+                // 合并坐标
+                tx.exons = mergeIntervals(tx.exons);
+                tx.cds = mergeIntervals(tx.cds);
+                tx.utr5 = mergeIntervals(tx.utr5);
+                tx.utr3 = mergeIntervals(tx.utr3);
+                tx.utr = mergeIntervals(tx.utr);
+                if ((!tx.utr5.length && !tx.utr3.length && !tx.utr.length) && tx.exons.length && tx.cds.length) {
+                    tx.utr = subtractIntervals(tx.exons, tx.cds);
+                }
+                orderedMrnas.set(id, tx);
+            }
+            gene.mrnas = orderedMrnas;
+            geneList.push(gene);
+        }
+        geneList.sort((a,b) => a.start - b.start);
+        return geneList;
+    }
+
+    // VCF解析
+    function alleleIndexToBase(idx, ref, altList) {
+        if (idx === ".") return null;
+        if (idx === "0") return ref;
+        let i = parseInt(idx,10);
+        if (!isNaN(i) && i>=1 && i<=altList.length) return altList[i-1];
+        return null;
+    }
+    function gtToDisplay(gtStr, ref, alt) {
+        if (!gtStr || gtStr === ".") return "./.";
+        let gtMain = gtStr.split(":")[0].trim();
+        if (gtMain === "./." || gtMain === ".|.") return "./.";
+        let sep = null;
+        if (gtMain.includes("/")) sep = "/";
+        else if (gtMain.includes("|")) sep = "|";
+        else return "N";
+        let alleles = gtMain.split(sep);
+        if (alleles.length !== 2) return "N";
+        let [a1, a2] = alleles;
+        if (a1 === "." || a2 === ".") return "./.";
+        let altList = alt.split(",");
+        let b1 = alleleIndexToBase(a1, ref, altList);
+        let b2 = alleleIndexToBase(a2, ref, altList);
+        if (b1 === null || b2 === null) return "N";
+        if (a1 === a2) return b1;
+        return `${b1}/${b2}`;
+    }
+    async function loadVariantsFromVcf(content, chromNorm, regionStart, regionEnd) {
+        let lines = content.split(/\r?\n/);
+        let samples = [];
+        let variants = [];
+        for (let line of lines) {
+            if (line.startsWith("##")) continue;
+            if (line.startsWith("#CHROM")) {
+                let header = line.split("\t");
+                samples = header.slice(9);
+                continue;
+            }
+            let parts = line.split("\t");
+            if (parts.length < 10) continue;
+            let chrom = parts[0];
+            if (normalizeChrName(chrom) !== chromNorm) continue;
+            let pos = parseInt(parts[1],10);
+            if (pos < regionStart || pos > regionEnd) continue;
+            let ref = parts[3];
+            let alt = parts[4];
+            if (ref.length !== 1) continue;
+            let altList = alt.split(",");
+            if (!altList.every(a => a.length === 1)) continue;
+            let sampleCalls = [];
+            for (let i=9; i<parts.length; i++) {
+                let gt = parts[i];
+                sampleCalls.push(gtToDisplay(gt, ref, alt));
+            }
+            variants.push({
+                pos, ref, alt, sample_calls: sampleCalls
+            });
+        }
+        return { samples, variants };
+    }
+
+    function buildHaplotypes(samples, variants) {
+        if (!variants.length) return [];
+        let hapMap = new Map();
+        for (let i=0; i<samples.length; i++) {
+            let patternArr = [];
+            for (let v of variants) {
+                patternArr.push(v.sample_calls[i]);
+            }
+            let key = patternArr.join("|");
+            hapMap.set(key, (hapMap.get(key) || []).concat(samples[i]));
+        }
+        let items = Array.from(hapMap.entries()).map(([pat, sampList]) => ({
+            pattern: pat.split("|"),
+            count: sampList.length,
+            samples: sampList
+        }));
+        items.sort((a,b) => b.count - a.count);
+        let haplotypes = items.map((item,idx) => ({
+            name: `HAP${idx+1}`,
+            pattern: item.pattern,
+            count: item.count,
+            samples: item.samples
+        }));
+        return haplotypes.slice(0,15);
+    }
+
+    // 获取ATG锚定基因 (有CDS的第一个基因的第一个转录本)
+    function getAnchorGene(genes) {
+        for (let gene of genes) {
+            let mrnas = Array.from(gene.mrnas.values());
+            if (!mrnas.length) continue;
+            let tx = mrnas[0];
+            if (tx.cds && tx.cds.length) {
+                let atg = 0;
+                if (gene.strand === "+") atg = Math.min(...tx.cds.map(c => c[0]));
+                else atg = Math.max(...tx.cds.map(c => c[1]));
+                return { gene, tx, atg };
+            }
+        }
+        return null;
+    }
+
+    // ---------- 绘图核心 ----------
+    async function renderPlot(genes, variants, haplotypes, regionRaw, regionStart, regionEnd, canvas) {
+        const ctx = canvas.getContext("2d");
+        let nVar = variants.length;
+        let nHap = haplotypes.length;
+        if (nVar === 0) {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.font = "14px sans-serif";
+            ctx.fillStyle = "#555";
+            ctx.fillText("❌ 区间内没有检测到SNP，无法构建单倍型", 50, 100);
+            return;
+        }
+        // 动态宽度: 每个SNP列70px, 左标签栏120px, 计数栏80px, 边距
+        let cellW = Math.max(52, Math.min(80, 900 / (nVar+3)));
+        let leftLabelW = 110;
+        let countW = 80;
+        let totalTableW = leftLabelW + nVar * cellW + countW + 40;
+        let canvasWidth = Math.max(950, totalTableW);
+        let genePanelHeight = 220;
+        let tablePanelHeight = 60 + nHap * 38;
+        let totalHeight = genePanelHeight + tablePanelHeight + 60;
+        canvas.width = canvasWidth;
+        canvas.height = totalHeight;
+        
+        ctx.clearRect(0,0,canvasWidth,totalHeight);
+        // 绘制基因模型区域 (上方)
+        let geneYStart = 40;
+        let geneHeight = genePanelHeight - 40;
+        await drawGeneModel(ctx, genes, variants, regionStart, regionEnd, 50, geneYStart, canvasWidth-100, geneHeight);
+        
+        // 绘制单倍型表格区域
+        let tableYStart = genePanelHeight + 20;
+        let snpColCenters = drawHaplotypeTable(ctx, haplotypes, variants, regionRaw, leftLabelW, cellW, countW, tableYStart, canvasWidth);
+        
+        // 连接线: 从基因模型每个SNP竖线底端到表格对应列顶部
+        drawConnectors(ctx, genes, variants, regionStart, regionEnd, 50, geneYStart, canvasWidth-100, geneHeight,
+                       snpColCenters, tableYStart);
+    }
+
+    function drawGeneModel(ctx, genes, variants, regionStart, regionEnd, plotX, plotY, plotW, plotH) {
+        if (!genes.length) {
+            ctx.font = "12px sans-serif";
+            ctx.fillStyle = "#9aa";
+            ctx.fillText("⚠️ 区间内无基因模型", plotX+20, plotY+40);
+            return;
+        }
+        let n = genes.length;
+        let yStartPerGene = plotY + plotH - 20;
+        let stepY = Math.min(52, (plotH-30)/n);
+        let atgAnchor = getAnchorGene(genes);
+        // 画顶部坐标轴 (ATG锚定)
+        drawTopAxis(ctx, atgAnchor, regionStart, regionEnd, plotX, plotW, plotY-8);
+        
+        let geneYPositions = new Map();
+        for (let i=0; i<genes.length; i++) {
+            let gene = genes[i];
+            let y = yStartPerGene - (genes.length - 1 - i) * stepY;
+            geneYPositions.set(gene.id, y);
+            let tx = Array.from(gene.mrnas.values())[0];
+            if (!tx) {
+                tx = { exons:[[gene.start,gene.end]], cds:[], utr:[], utr5:[], utr3:[] };
+            }
+            drawSingleTranscript(ctx, gene, tx, y, regionStart, regionEnd, plotX, plotW);
+        }
+        // 画SNP竖线
+        let snpLineInfo = [];
+        for (let v of variants) {
+            let x = mapPosToX(v.pos, regionStart, regionEnd, plotX, plotW);
+            if (x === null) continue;
+            // 找最近的基因Y
+            let minDist = Infinity;
+            let targetY = plotY+plotH-20;
+            for (let [gid, gy] of geneYPositions.entries()) {
+                let dist = Math.abs(gy - (plotY+plotH/2));
+                if (dist < minDist) { minDist = dist; targetY = gy; }
+            }
+            let yTop = targetY - 10;
+            let yBottom = plotY + plotH + 12;
+            ctx.beginPath();
+            ctx.moveTo(x, yTop);
+            ctx.lineTo(x, yBottom);
+            ctx.strokeStyle = "#5a6e7a";
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+            snpLineInfo.push({x, yBottom});
+        }
+        return snpLineInfo;
+    }
+    
+    function mapPosToX(pos, regionStart, regionEnd, plotX, plotW) {
+        if (pos < regionStart || pos > regionEnd) return null;
+        return plotX + ((pos - regionStart) / (regionEnd - regionStart)) * plotW;
+    }
+    
+    function drawSingleTranscript(ctx, gene, tx, y, regionStart, regionEnd, plotX, plotW) {
+        let startX = mapPosToX(Math.max(gene.start, regionStart), regionStart, regionEnd, plotX, plotW);
+        let endX = mapPosToX(Math.min(gene.end, regionEnd), regionStart, regionEnd, plotX, plotW);
+        if (startX === null || endX === null) return;
+        ctx.beginPath();
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = "#2c3e2f";
+        ctx.stroke();
+        // UTR
+        let utrBlocks = [...tx.utr5, ...tx.utr3, ...tx.utr];
+        for (let [s,e] of utrBlocks) {
+            let x1 = mapPosToX(Math.max(s, regionStart), regionStart, regionEnd, plotX, plotW);
+            let x2 = mapPosToX(Math.min(e, regionEnd), regionStart, regionEnd, plotX, plotW);
+            if (x1 && x2 && x2>x1) {
+                ctx.fillStyle = "#f1a167";
+                ctx.fillRect(x1, y-8, x2-x1, 16);
+                ctx.strokeRect(x1, y-8, x2-x1, 16);
+            }
+        }
+        // CDS
+        for (let [s,e] of tx.cds) {
+            let x1 = mapPosToX(Math.max(s, regionStart), regionStart, regionEnd, plotX, plotW);
+            let x2 = mapPosToX(Math.min(e, regionEnd), regionStart, regionEnd, plotX, plotW);
+            if (x1 && x2 && x2>x1) {
+                ctx.fillStyle = "#56a7a8";
+                ctx.fillRect(x1, y-12, x2-x1, 24);
+                ctx.strokeRect(x1, y-12, x2-x1, 24);
+            }
+        }
+        // 箭头
+        let arrowSize = Math.max(20, plotW*0.012);
+        let arrowX = (gene.strand === "+") ? endX : startX;
+        ctx.fillStyle = "#56a7a8";
+        if (gene.strand === "+") {
+            ctx.beginPath();
+            ctx.moveTo(arrowX, y);
+            ctx.lineTo(arrowX-arrowSize, y-8);
+            ctx.lineTo(arrowX-arrowSize, y+8);
+            ctx.fill();
+        } else {
+            ctx.beginPath();
+            ctx.moveTo(arrowX, y);
+            ctx.lineTo(arrowX+arrowSize, y-8);
+            ctx.lineTo(arrowX+arrowSize, y+8);
+            ctx.fill();
+        }
+        ctx.fillStyle = "#1f3b31";
+        ctx.font = "12px 'Segoe UI'";
+        let midX = (startX+endX)/2;
+        ctx.fillText(gene.name, midX, y-18);
+    }
+    
+    function drawTopAxis(ctx, anchor, regionStart, regionEnd, plotX, plotW, yBase) {
+        ctx.beginPath();
+        ctx.moveTo(plotX, yBase);
+        ctx.lineTo(plotX+plotW, yBase);
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        if (!anchor) {
+            ctx.fillStyle = "#888";
+            ctx.fillText("No ATG anchor", plotX+plotW/2-50, yBase-8);
+            return;
+        }
+        let atg = anchor.atg;
+        let leftK = Math.floor((regionStart - atg) / 2000);
+        let rightK = Math.ceil((regionEnd - atg) / 2000);
+        for (let k = leftK; k <= rightK; k++) {
+            let xPos = atg + k*2000;
+            if (xPos < regionStart || xPos > regionEnd) continue;
+            let x = mapPosToX(xPos, regionStart, regionEnd, plotX, plotW);
+            if (x === null) continue;
+            ctx.beginPath();
+            ctx.moveTo(x, yBase-5);
+            ctx.lineTo(x, yBase+5);
+            ctx.stroke();
+            let label = (k===0) ? "0  ATG" : `${k*2000}`;
+            ctx.fillStyle = "#1a3a2e";
+            ctx.font = "10px sans-serif";
+            ctx.fillText(label, x-15, yBase-8);
+        }
+    }
+    
+    function drawHaplotypeTable(ctx, haplotypes, variants, regionRaw, leftLabelW, cellW, countW, startY, canvasWidth) {
+        let nHap = haplotypes.length;
+        let nVar = variants.length;
+        let tableX = (canvasWidth - (leftLabelW + nVar*cellW + countW)) / 2;
+        let topY = startY;
+        let headerH = 32;
+        ctx.fillStyle = "#eef4f0";
+        ctx.fillRect(tableX, topY, leftLabelW+nVar*cellW+countW, headerH);
+        ctx.fillStyle = "#2c5a4b";
+        ctx.font = "bold 14px 'Segoe UI'";
+        ctx.fillText("Haplotype", tableX+10, topY+22);
+        ctx.fillText("Varieties", tableX+leftLabelW+nVar*cellW+countW/2-30, topY+22);
+        
+        let snpCenters = {};
+        for (let j=0; j<nVar; j++) {
+            let xCenter = tableX + leftLabelW + j*cellW + cellW/2;
+            snpCenters[variants[j].pos] = { x: xCenter, y: topY+headerH-6 };
+            ctx.fillStyle = "#617a6e";
+            ctx.font = "9px monospace";
+            let shortPos = `${variants[j].pos}`;
+            ctx.save();
+            ctx.translate(xCenter, topY+headerH-8);
+            ctx.rotate(-0.4);
+            ctx.restore();
+        }
+        
+        for (let i=0; i<nHap; i++) {
+            let hap = haplotypes[i];
+            let y = topY + headerH + i*34;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(tableX, y, leftLabelW, 32);
+            ctx.strokeRect(tableX, y, leftLabelW, 32);
+            ctx.fillStyle = "#1f4a38";
+            ctx.font = "13px monospace";
+            ctx.fillText(hap.name, tableX+8, y+22);
+            
+            for (let j=0; j<nVar; j++) {
+                let base = hap.pattern[j] || "N";
+                let x = tableX + leftLabelW + j*cellW;
+                ctx.fillStyle = "#69d39e";
+                ctx.fillRect(x, y, cellW, 32);
+                ctx.strokeRect(x, y, cellW, 32);
+                ctx.fillStyle = "#1e2a2a";
+                ctx.font = "12px monospace";
+                ctx.fillText(base, x+cellW/2-4, y+22);
+            }
+            let xCount = tableX + leftLabelW + nVar*cellW;
+            ctx.fillStyle = "#eef3e9";
+            ctx.fillRect(xCount, y, countW, 32);
+            ctx.strokeRect(xCount, y, countW, 32);
+            ctx.fillStyle = "#0f2b22";
+            ctx.fillText(`${hap.count}`, xCount+countW/2-7, y+22);
+        }
+        let footerY = topY + headerH + nHap*34 + 10;
+        ctx.fillStyle = "#456b5b";
+        ctx.font = "10px sans-serif";
+        ctx.fillText(`Region: ${regionRaw}  |  SNPs: ${nVar}  |  Haplotypes: ${nHap}`, tableX+10, footerY);
+        return snpCenters;
+    }
+    
+    function drawConnectors(ctx, genes, variants, regionStart, regionEnd, plotX, plotY, plotW, plotH, snpCenters, tableStartY) {
+        for (let v of variants) {
+            let x = mapPosToX(v.pos, regionStart, regionEnd, plotX, plotW);
+            if (x === null) continue;
+            let yGeneBottom = plotY + plotH + 8;
+            if (snpCenters[v.pos]) {
+                let tableX = snpCenters[v.pos].x;
+                let tableY = snpCenters[v.pos].y;
+                ctx.beginPath();
+                ctx.moveTo(x, yGeneBottom);
+                let midY = yGeneBottom + (tableY - yGeneBottom)*0.45;
+                ctx.lineTo(x, midY);
+                ctx.lineTo(tableX, midY);
+                ctx.lineTo(tableX, tableY-3);
+                ctx.strokeStyle = "#3a5c50";
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
+            }
+        }
+    }
+    
+    // ---------- 主流程 ----------
+    let currentGffContent = null, currentVcfContent = null;
+    document.getElementById("gffInput").addEventListener("change", async (e) => {
+        let file = e.target.files[0];
+        if (!file) return;
+        currentGffContent = await file.text();
+        document.getElementById("infoMsg").innerHTML = `<span>✅ GFF加载: ${file.name}</span>`;
+    });
+    document.getElementById("vcfInput").addEventListener("change", async (e) => {
+        let file = e.target.files[0];
+        if (!file) return;
+        currentVcfContent = await file.text();
+        document.getElementById("infoMsg").innerHTML = `<span>✅ VCF加载: ${file.name}</span>`;
+    });
+    
+    document.getElementById("plotBtn").addEventListener("click", async () => {
+        if (!currentGffContent || !currentVcfContent) {
+            alert("请先上传 GFF 和 VCF 文件！");
+            return;
+        }
+        let regionStr = document.getElementById("regionInput").value.trim();
+        let region;
+        try { region = parseRegion(regionStr); } catch(e) { alert(e.message); return; }
+        let statusDiv = document.getElementById("statusMsg");
+        statusDiv.innerText = "🔍 解析基因模型...";
+        setTimeout(async () => {
+            try {
+                let genes = await loadGenesFromGff(currentGffContent, region.chromNorm, region.start, region.end);
+                let { samples, variants } = await loadVariantsFromVcf(currentVcfContent, region.chromNorm, region.start, region.end);
+                if (variants.length === 0) throw new Error("区间内无SNP");
+                let haplotypes = buildHaplotypes(samples, variants);
+                let canvas = document.getElementById("haplotypeCanvas");
+                await renderPlot(genes, variants, haplotypes, region.chromRaw+":"+region.start+"-"+region.end, region.start, region.end, canvas);
+                statusDiv.innerText = `✅ 绘图完成 | 基因:${genes.length} | SNP:${variants.length} | 单倍型:${haplotypes.length}`;
+            } catch(err) {
+                statusDiv.innerText = `❌ 错误: ${err.message}`;
+                console.error(err);
+            }
+        }, 50);
+    });
+    
+    // 示例数据（模拟小片段区域）
+    document.getElementById("loadExampleBtn").addEventListener("click", () => {
+        let exampleGff = `##gff-version 3
+Chr04\t.\tgene\t30311500\t30318300\t.\t+\t.\tID=geneAT1G010;Name=ATCGene
+Chr04\t.\tmRNA\t30311550\t30318200\t.\t+\t.\tID=transcript1;Parent=geneAT1G010
+Chr04\t.\texon\t30311550\t30311680\t.\t+\t.\tParent=transcript1
+Chr04\t.\tCDS\t30311580\t30311680\t.\t+\t0\tParent=transcript1
+Chr04\t.\texon\t30314000\t30314150\t.\t+\t.\tParent=transcript1
+Chr04\t.\tCDS\t30314000\t30314150\t.\t+\t2\tParent=transcript1
+Chr04\t.\texon\t30318100\t30318200\t.\t+\t.\tParent=transcript1
+Chr04\t.\tCDS\t30318100\t30318200\t.\t+\t0\tParent=transcript1
+`;
+        let exampleVcf = `##fileformat=VCFv4.2
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE1\tSAMPLE2\tSAMPLE3\tSAMPLE4\tSAMPLE5
+Chr04\t30311590\t.\tA\tG\t.\t.\t.\tGT\t0/0\t0/1\t1/1\t0/0\t0/1
+Chr04\t30311620\t.\tC\tT\t.\t.\t.\tGT\t0/1\t1/1\t0/0\t0/1\t0/0
+Chr04\t30314050\t.\tG\tA\t.\t.\t.\tGT\t0/0\t0/0\t0/1\t1/1\t0/1
+Chr04\t30318150\t.\tT\tC\t.\t.\t.\tGT\t1/1\t0/1\t0/0\t0/1\t1/1
+`;
+        currentGffContent = exampleGff;
+        currentVcfContent = exampleVcf;
+        document.getElementById("regionInput").value = "Chr04:30311519-30318303";
+        document.getElementById("infoMsg").innerHTML = `<span>📂 示例数据已加载 (拟南芥样式)</span>`;
+        document.getElementById("plotBtn").click();
+    });
+</script>
+</body>
+</html>
